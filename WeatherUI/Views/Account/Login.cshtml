@@ -1,0 +1,45 @@
+﻿@model WeatherUI.Controllers.AccountController.LoginVm
+@{
+    ViewData["Title"] = "Giriş Yap";
+}
+
+<div class="auth-wrap">
+    <div class="auth-card">
+        <div class="auth-head">
+            <div class="auth-badge">🔐 Hesabına giriş yap</div>
+            <h2 class="auth-title">Giriş Yap</h2>
+            <p class="auth-subtitle">Hava durumu tahminlerini görüntülemek için oturum aç.</p>
+        </div>
+
+        @if (TempData["ok"] is string okMsg)
+        {
+                <div class="auth-alert auth-alert-ok">@okMsg</div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Model.error))
+        {
+                <div class="auth-alert auth-alert-err">@Model.error</div>
+        }
+
+        <form method="post" class="auth-form">
+            @Html.AntiForgeryToken()
+
+            <div class="auth-field">
+                <label class="auth-label">Email</label>
+                <input class="auth-input" name="email" value="@Model.email" placeholder="ornek@mail.com" autocomplete="email" />
+            </div>
+
+            <div class="auth-field">
+                <label class="auth-label">Şifre</label>
+                <input class="auth-input" name="password" type="password" placeholder="••••••••" autocomplete="current-password" />
+            </div>
+
+            <button class="auth-btn" type="submit">Giriş Yap</button>
+
+            <div class="auth-foot">
+                <span>Hesabın yok mu?</span>
+                <a class="auth-link" asp-controller="Account" asp-action="Register">Kayıt Ol</a>
+            </div>
+        </form>
+    </div>
+</div>

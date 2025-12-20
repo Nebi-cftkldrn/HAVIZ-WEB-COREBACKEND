@@ -1,0 +1,73 @@
+﻿@model List<WeatherUI.Services.CoreApiAdminClient.AdminUserRowDto>
+
+@{
+    ViewData["Title"] = "Admin İşlemleri";
+}
+
+@if (TempData["Ok"] is not null)
+{
+    <div class="alert alert-success">@TempData["Ok"]</div>
+}
+@if (TempData["Err"] is not null)
+{
+    <div class="alert alert-danger">@TempData["Err"]</div>
+}
+
+<h2 class="mb-3">Admin İşlemleri</h2>
+
+<div class="app-surface">
+    <div class="table-responsive">
+        <table class="table table-dark table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Ad Soyad</th>
+                    <th>Email</th>
+                    <th>Rol</th>
+                    <th>Aktif</th>
+                    <th>Tarih</th>
+                    <th class="text-end">İşlem</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var u in Model)
+                {
+                    <tr>
+                        <td>@u.user_id</td>
+                        <td>@u.full_name</td>
+                        <td>@u.email</td>
+                        <td>
+                            <span class="badge @(u.role == "admin" ? "bg-danger" : "bg-secondary")">
+                                @u.role
+                            </span>
+                        </td>
+                        <td>
+                            <form asp-action="ToggleActive" method="post" class="d-flex align-items-center gap-2">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@u.user_id" />
+                                <select name="is_active" class="form-select form-select-sm" style="max-width:140px">
+                                    <option value="true" selected="@(u.is_active)">Aktif</option>
+                                    <option value="false" selected="@(!u.is_active)">Pasif</option>
+                                </select>
+                                <button class="btn btn-sm btn-outline-light" type="submit">Kaydet</button>
+                            </form>
+                        </td>
+                        <td>@u.created_at.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td class="text-end">
+                            <form asp-action="Delete" method="post" onsubmit="return confirm('Silmek istediğine emin misin?');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@u.user_id" />
+                                <button class="btn btn-sm btn-outline-danger" type="submit">Sil</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        @if (Model.Count == 0)
+        {
+            <div class="text-muted p-3">Kullanıcı bulunamadı (veya Core API’den veri gelmedi).</div>
+        }
+    </div>
+</div>
