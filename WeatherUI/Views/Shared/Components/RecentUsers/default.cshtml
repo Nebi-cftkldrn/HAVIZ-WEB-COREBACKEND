@@ -1,0 +1,214 @@
+﻿@model List<WeatherUI.Models.Dtos.RecentUserDto>
+@using Microsoft.AspNetCore.Http
+
+@{
+    // Layout'ta TempData -> Session'a aktardığımız mesajları burada okuyoruz.
+    var okMsg = Context.Session.GetString("FLASH_OK");
+    var errMsg = Context.Session.GetString("FLASH_ERR");
+
+    // Kaç saniye gözüksün?
+    var seconds = 30;
+
+    // Bu sayfada gösterdikten sonra tekrar görünmesin diye session'dan temizliyoruz.
+    // (Home'a tıklayınca 1 kez gözüksün istiyordun)
+    if (!string.IsNullOrWhiteSpace(okMsg)) Context.Session.Remove("FLASH_OK");
+    if (!string.IsNullOrWhiteSpace(errMsg)) Context.Session.Remove("FLASH_ERR");
+}
+
+<div class="app-surface recent-users">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="mb-0">Son Kayıt Olan Kullanıcılar</h5>
+        <span class="app-badge">@(Model?.Count ?? 0)</span>
+    </div>
+
+    @* ✅ Flash mesaj: componentin hemen altında, 30 sn görünüp kaybolur *@
+    @if (!string.IsNullOrWhiteSpace(okMsg) || !string.IsNullOrWhiteSpace(errMsg))
+    {
+        var isOk = !string.IsNullOrWhiteSpace(okMsg);
+        var msg = isOk ? okMsg : errMsg;
+
+        <div id="ruFlash"
+             class="ru-flash @(isOk ? "ru-ok" : "ru-err")"
+             data-seconds="@seconds">
+            <div class="ru-flash-top">
+                <div class="ru-flash-title">
+                    @(isOk ? "İşlem başarılı" : "İşlem hatası")
+                </div>
+                <button type="button" class="ru-flash-x" aria-label="Kapat">✕</button>
+            </div>
+
+            <div class="ru-flash-body">@msg</div>
+
+            <div class="ru-progress">
+                <div class="ru-progress-bar"></div>
+            </div>
+        </div>
+    }
+
+    @if (Model == null || Model.Count == 0)
+    {
+        <p class="text-muted mb-0">Kullanıcı bulunamadı.</p>
+    }
+    else
+    {
+        <div class="d-grid gap-2">
+            @foreach (var u in Model)
+            {
+                <div class="wc-card">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="wc-city">@((u.full_name ?? "İsimsiz"))</div>
+                            <div class="wc-status">@((u.email ?? "-"))</div>
+                        </div>
+                        <span class="wc-pill">
+                            @u.created_at.ToString("dd.MM HH:mm")
+                        </span>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<style>
+    /* =========================
+       RecentUsers Flash (Glass)
+       ========================= */
+
+    .recent-users {
+        position: relative;
+    }
+
+    /* Mesaj kutusu */
+    .ru-flash {
+        margin-top: 12px;
+        border-radius: 16px;
+        padding: 12px 12px 10px 12px;
+        border: 1px solid rgba(255,255,255,.14);
+        background: rgba(15,23,42,.55);
+        backdrop-filter: blur(10px);
+        box-shadow: 0 18px 50px rgba(0,0,0,.35);
+        overflow: hidden;
+        position: relative;
+        animation: ruIn .22s ease-out;
+    }
+
+    
+    @@keyframes ruIn {
+        from
+
+    {
+        transform: translateY(6px);
+        opacity: 0;
+    }
+
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+
+    }
+
+    .ru-ok {
+        border-color: rgba(16,185,129,.35);
+    }
+
+    .ru-err {
+        border-color: rgba(239,68,68,.35);
+    }
+
+    /* Üst satır */
+    .ru-flash-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 6px;
+    }
+
+    .ru-flash-title {
+        font-weight: 900;
+        color: rgba(255,255,255,.92);
+        letter-spacing: -.2px;
+    }
+
+    .ru-flash-x {
+        border: 0;
+        background: rgba(255,255,255,.06);
+        border: 1px solid rgba(255,255,255,.12);
+        color: rgba(255,255,255,.82);
+        border-radius: 12px;
+        width: 34px;
+        height: 30px;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+    }
+
+        .ru-flash-x:hover {
+            background: rgba(255,255,255,.10);
+        }
+
+    /* Mesaj içeriği */
+    .ru-flash-body {
+        color: rgba(255,255,255,.86);
+        font-weight: 600;
+    }
+
+    /* Alttaki süre barı */
+    .ru-progress {
+        height: 6px;
+        margin-top: 10px;
+        border-radius: 999px;
+        background: rgba(255,255,255,.08);
+        overflow: hidden;
+    }
+
+    .ru-progress-bar {
+        height: 100%;
+        width: 100%;
+        border-radius: 999px;
+        background: rgba(99,102,241,.75);
+        transform-origin: left;
+    }
+
+    /* Kapanış animasyonu */
+    .ru-hide {
+        opacity: 0;
+        transform: translateY(6px);
+        transition: opacity .18s ease, transform .18s ease;
+    }
+</style>
+
+<script>
+    (() => {
+      const el = document.getElementById("ruFlash");
+      if (!el) return;
+
+      const btn = el.querySelector(".ru-flash-x");
+      const bar = el.querySelector(".ru-progress-bar");
+      const seconds = Number(el.dataset.seconds || 30);
+      const totalMs = Math.max(1, seconds * 1000);
+
+      // Progress bar: 30 sn boyunca 100% -> 0% (akıcı)
+      const start = performance.now();
+      let raf = 0;
+
+      const tick = (t) => {
+        const p = Math.min(1, (t - start) / totalMs);
+        // scaleX ile küçültüyoruz
+        bar.style.transform = `scaleX(${1 - p})`;
+        if (p < 1) raf = requestAnimationFrame(tick);
+        else close();
+      };
+
+      const close = () => {
+        cancelAnimationFrame(raf);
+        el.classList.add("ru-hide");
+        setTimeout(() => el.remove(), 220);
+      };
+
+      btn?.addEventListener("click", close);
+      raf = requestAnimationFrame(tick);
+    })();
+</script>

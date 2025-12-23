@@ -1,7 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using WeatherCoreApi.Data;
 using WeatherCoreApi.Dtos;
-using WeatherCoreApi.Models.Entities;
 
 namespace WeatherCoreApi.Services;
 
@@ -14,6 +13,9 @@ public class WeatherIngestService
         _db = db;
     }
 
+    // -----------------------------
+    // Yardımcılar (aynı kalabilir)
+    // -----------------------------
     private static decimal Round6(decimal v) =>
         Math.Round(v, 6, MidpointRounding.AwayFromZero);
 
@@ -26,6 +28,10 @@ public class WeatherIngestService
     private static string NormalizeTz(string? tz) =>
         string.IsNullOrWhiteSpace(tz) ? "Europe/Istanbul" : tz.Trim();
 
+    /// <summary>
+    /// (lat, lon) üzerinden location_id çözer (yoksa oluşturur).
+    /// Bu kısım SP ile ilgili değil, observation SP’si location_id istediği için hâlâ gerekli.
+    /// </summary>
     public async Task<ulong> ResolveLocationIdAsync(ObservationIngestDto dto, CancellationToken ct)
     {
         var lat = Round6(dto.lat);
@@ -37,7 +43,7 @@ public class WeatherIngestService
         if (loc != null)
             return loc.location_id;
 
-        loc = new locations
+        loc = new Models.Entities.locations
         {
             lat = lat,
             lon = lon,
@@ -51,8 +57,7 @@ public class WeatherIngestService
 
         _db.locations.Add(loc);
 
-        // (lat,lon) UNIQUE olduğu için yarış durumunda DbUpdateException gelebilir.
-        // O durumda tekrar fetch yapacağız.
+        // (lat,lon) UNIQUE ise yarış durumunda exception olabilir → tekrar fetch
         try
         {
             await _db.SaveChangesAsync(ct);
@@ -67,81 +72,56 @@ public class WeatherIngestService
         }
     }
 
+    /// <summary>
+    /// Observation kaydını SP ile upsert eder.
+    /// - Aynı (location_id, observed_at) gelirse UPDATE olur
+    /// - Yoksa INSERT olur
+    ///
+    /// NOT: Bunun çalışması için DB'de UNIQUE(location_id, observed_at) olmalı.
+    /// </summary>
     public async Task UpsertObservationAsync(ObservationIngestDto dto, CancellationToken ct)
     {
+        // 1) Location çöz
         var locationId = await ResolveLocationIdAsync(dto, ct);
 
-        // UNIQUE (location_id, observed_at) mantığıyla upsert
-        var existing = await _db.weather_observations
-            .FirstOrDefaultAsync(x => x.location_id == locationId && x.observed_at == dto.observed_at, ct);
+        // 2) SP çağır (EF Core raw SQL)
+        // ExecuteSqlInterpolatedAsync -> parametreli gider, SQL injection riski yoktur.
+        await _db.Database.ExecuteSqlInterpolatedAsync($@"
+CALL sp_upsert_weather_observation(
+    {locationId},
+    {dto.observed_at},
 
-        if (existing == null)
-        {
-            var entity = new weather_observations
-            {
-                location_id = locationId,
-                observed_at = dto.observed_at,
-
-                temperature_c = dto.temperature_c,
-                sunshine_min = dto.sunshine_min,
-                shortwave_w_m2 = dto.shortwave_w_m2,
-                precip_mm = dto.precip_mm,
-                humidity_pct = dto.humidity_pct,
-                cloud_cover_pct = dto.cloud_cover_pct,
-                wind_speed_kmh = dto.wind_speed_kmh,
-                wind_dir_deg = dto.wind_dir_deg,
-
-                created_at = DateTime.UtcNow
-            };
-
-            _db.weather_observations.Add(entity);
-        }
-        else
-        {
-            existing.temperature_c = dto.temperature_c;
-            existing.sunshine_min = dto.sunshine_min;
-            existing.shortwave_w_m2 = dto.shortwave_w_m2;
-            existing.precip_mm = dto.precip_mm;
-            existing.humidity_pct = dto.humidity_pct;
-            existing.cloud_cover_pct = dto.cloud_cover_pct;
-            existing.wind_speed_kmh = dto.wind_speed_kmh;
-            existing.wind_dir_deg = dto.wind_dir_deg;
-            // created_at'ı güncelleme (istemiyorsan)
-        }
-
-        try
-        {
-            await _db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException)
-        {
-            // concurrency (aynı anda insert) olursa:
-            // tekrar çekip update ederek sonlandır
-            var row = await _db.weather_observations
-                .FirstAsync(x => x.location_id == locationId && x.observed_at == dto.observed_at, ct);
-
-            row.temperature_c = dto.temperature_c;
-            row.sunshine_min = dto.sunshine_min;
-            row.shortwave_w_m2 = dto.shortwave_w_m2;
-            row.precip_mm = dto.precip_mm;
-            row.humidity_pct = dto.humidity_pct;
-            row.cloud_cover_pct = dto.cloud_cover_pct;
-            row.wind_speed_kmh = dto.wind_speed_kmh;
-            row.wind_dir_deg = dto.wind_dir_deg;
-
-            await _db.SaveChangesAsync(ct);
-        }
+    {dto.temperature_c},
+    {dto.sunshine_min},
+    {dto.shortwave_w_m2},
+    {dto.precip_mm},
+    {dto.humidity_pct},
+    {dto.cloud_cover_pct},
+    {dto.wind_speed_kmh},
+    {dto.wind_dir_deg}
+);", ct);
     }
 
+    /// <summary>
+    /// Batch upsert: çok sayıda gözlem gelirse tek tek SP çağırır.
+    /// Performans için transaction içine alıyoruz (tek tek commit yapmasın diye).
+    /// </summary>
     public async Task<int> UpsertObservationBatchAsync(IEnumerable<ObservationIngestDto> list, CancellationToken ct)
     {
-        // Basit batch (çok büyük batch’lerde optimize ederiz)
+        if (list == null) return 0;
+
         var count = 0;
+
+        // Transaction: batch insert/update işlemleri daha stabil + hızlı olur
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+
         foreach (var dto in list)
         {
             await UpsertObservationAsync(dto, ct);
             count++;
         }
+
+        await tx.CommitAsync(ct);
         return count;
     }
 }

@@ -8,9 +8,6 @@
 
   <ItemGroup>
     <Folder Include="Models\Auth\" />
-    <Folder Include="Models\ViewModels\" />
-    <Folder Include="ViewComponents\" />
-    <Folder Include="Views\Shared\Components\Weather\" />
   </ItemGroup>
 
   <ItemGroup>

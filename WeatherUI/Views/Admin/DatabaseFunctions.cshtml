@@ -1,0 +1,115 @@
+@model WeatherUI.Controllers.AdminController.DatabaseFunctionsViewModel
+
+@{
+    ViewData["Title"] = "MySQL Fonksiyonları";
+}
+
+<div class="page-stack">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>⚡ MySQL Fonksiyonları</h2>
+        <a asp-action="Index" class="btn btn-outline-light">← Kullanıcılar</a>
+    </div>
+
+    @if (TempData["Err"] is not null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show">
+            @TempData["Err"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    @if (TempData["FunctionResult"] is not null)
+    {
+        <div class="alert alert-success alert-dismissible fade show">
+            @TempData["FunctionResult"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    @if (TempData["WindResult"] is not null)
+    {
+        <div class="alert alert-info alert-dismissible fade show">
+            @TempData["WindResult"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <!-- Function 1: fn_feels_like -->
+    <div class="app-surface mb-4">
+        <h4 class="mb-3">🌡️ Function 1: Hissedilen Sıcaklık</h4>
+        <p class="text-muted mb-3">
+            Function: <code>fn_feels_like(temp, humidity, wind)</code><br />
+            Formula: <code>temp - ((100 - humidity) / 5) - (wind / 10)</code>
+        </p>
+
+        <form asp-action="TestFeelsLike" method="post" class="row g-3">
+            @Html.AntiForgeryToken()
+            
+            <div class="col-md-4">
+                <label class="form-label">Sıcaklık (°C)</label>
+                <input type="number" step="0.1" name="temp" value="@Model.Temperature" 
+                       class="form-control" required />
+            </div>
+
+            <div class="col-md-4">
+                <label class="form-label">Nem (%)</label>
+                <input type="number" name="humidity" value="@Model.Humidity" 
+                       class="form-control" min="0" max="100" required />
+            </div>
+
+            <div class="col-md-4">
+                <label class="form-label">Rüzgar Hızı (km/h)</label>
+                <input type="number" step="0.1" name="wind" value="@Model.WindSpeed" 
+                       class="form-control" required />
+            </div>
+
+            <div class="col-12">
+                <button type="submit" class="btn btn-primary">
+                    🧮 Hissedilen Sıcaklığı Hesapla
+                </button>
+            </div>
+        </form>
+
+        <div class="alert alert-info mt-3 mb-0">
+            <strong>Örnek:</strong> 20°C sıcaklık, %65 nem, 15 km/h rüzgar → Hissedilen: ~17.5°C
+        </div>
+    </div>
+
+    <!-- Function 2: fn_wind_dir_text -->
+    <div class="app-surface">
+        <h4 class="mb-3">🧭 Function 2: Rüzgar Yönü</h4>
+        <p class="text-muted mb-3">
+            Function: <code>fn_wind_dir_text(degrees)</code><br />
+            0-22° = N, 23-67° = NE, 68-112° = E, vb.
+        </p>
+
+        <form asp-action="TestWindDirection" method="post" class="row g-3">
+            @Html.AntiForgeryToken()
+            
+            <div class="col-md-6">
+                <label class="form-label">Derece (0-360)</label>
+                <input type="number" name="degrees" value="@Model.WindDegrees" 
+                       class="form-control" min="0" max="360" required />
+            </div>
+
+            <div class="col-md-6 d-flex align-items-end">
+                <button type="submit" class="btn btn-primary">
+                    🧭 Yön Belirle
+                </button>
+            </div>
+        </form>
+
+        <div class="alert alert-info mt-3 mb-0">
+            <strong>Yön Tablosu:</strong><br />
+            N (0-22°), NE (23-67°), E (68-112°), SE (113-157°),<br />
+            S (158-202°), SW (203-247°), W (248-292°), NW (293-337°)
+        </div>
+    </div>
+
+    <div class="mt-4">
+        <p class="text-muted small">
+            <strong>Not:</strong> Bu fonksiyonlar MySQL veritabanında User Defined Function (UDF) olarak tanımlıdır.
+            Toplam <strong>2 Function</strong> kullanılıyor (proje gereksinimi: min 2).
+        </p>
+    </div>
+</div>

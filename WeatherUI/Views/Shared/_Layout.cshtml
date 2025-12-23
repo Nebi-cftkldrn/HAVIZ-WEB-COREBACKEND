@@ -17,28 +17,24 @@
                     🌤️ WeatherUI
                 </a>
 
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+                <button class="navbar-toggler" type="button"
+                        data-bs-toggle="collapse" data-bs-target="#mainNav"
                         aria-controls="mainNav" aria-expanded="false" aria-label="Menüyü Aç">
                     <span class="navbar-toggler-icon"></span>
                 </button>
 
                 <div class="collapse navbar-collapse" id="mainNav">
                     <ul class="navbar-nav ms-auto align-items-lg-center gap-2">
-
-                        <!-- Sayfa linkleri -->
                         <li class="nav-item">
                             <a class="nav-link" asp-controller="Home" asp-action="Index">Ana Sayfa</a>
                         </li>
-
                         <li class="nav-item">
                             <a class="nav-link" asp-controller="Home" asp-action="Contact">İletişim</a>
                         </li>
-
                         <li class="nav-item">
                             <a class="nav-link" asp-controller="Home" asp-action="About">Hakkında</a>
                         </li>
 
-                        @* Giriş durumuna göre menü *@
                         @if (User?.Identity?.IsAuthenticated == true)
                         {
                             <li class="nav-item">
@@ -47,23 +43,43 @@
                                 </a>
                             </li>
 
-                            @* Sadece admin *@
                             @if (User.IsInRole("admin"))
                             {
-                                <li class="nav-item">
-                                    <a class="nav-link" asp-controller="Admin" asp-action="Index">
-                                        Admin İşlemleri
+                                <li class="nav-item dropdown">
+                                    <a class="nav-link dropdown-toggle" href="#" id="adminMenu" 
+                                       role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                        🔧 Admin Panel
                                     </a>
+                                    <ul class="dropdown-menu dropdown-menu-dark" aria-labelledby="adminMenu">
+                                        <li>
+                                            <a class="dropdown-item" asp-controller="Admin" asp-action="Index">
+                                                👥 Kullanıcı Yönetimi
+                                            </a>
+                                        </li>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li>
+                                            <a class="dropdown-item" asp-controller="Admin" asp-action="DatabaseViews">
+                                                📊 View'lar
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <a class="dropdown-item" asp-controller="Admin" asp-action="DatabaseFunctions">
+                                                ⚡ Functions
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <a class="dropdown-item" asp-controller="Admin" asp-action="DatabaseStats">
+                                                📈 İstatistikler
+                                            </a>
+                                        </li>
+                                    </ul>
                                 </li>
                             }
 
-                            @* Logout mutlaka POST olmalı *@
                             <li class="nav-item">
                                 <form asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
                                     @Html.AntiForgeryToken()
-                                    <button type="submit" class="nav-link logout-link">
-                                        Çıkış
-                                    </button>
+                                    <button type="submit" class="nav-link logout-link">Çıkış</button>
                                 </form>
                             </li>
                         }
@@ -72,7 +88,6 @@
                             <li class="nav-item">
                                 <a class="nav-link" asp-controller="Account" asp-action="Login">Giriş</a>
                             </li>
-
                             <li class="nav-item">
                                 <a class="nav-link" asp-controller="Account" asp-action="Register">Kayıt</a>
                             </li>
@@ -82,7 +97,13 @@
             </div>
         </nav>
     </header>
+    @{
+        if (TempData["Ok"] is string ok && !string.IsNullOrWhiteSpace(ok))
+            Context.Session.SetString("FLASH_OK", ok);
 
+        if (TempData["Err"] is string err && !string.IsNullOrWhiteSpace(err))
+            Context.Session.SetString("FLASH_ERR", err);
+    }
     <main class="container py-4">
         <div class="app-surface">
             @RenderBody()
@@ -97,8 +118,15 @@
         </div>
     </footer>
 
+    <!-- ✅ Bootstrap JS (bundle) — navbar toggler bununla çalışır -->
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+
+    <!-- Chart.js (istersen bunu sadece Index view’e de taşıyabilirsin) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <!-- Senin site.js -->
     <script src="~/js/site.js" asp-append-version="true"></script>
+
     @RenderSection("Scripts", required: false)
 </body>
 </html>

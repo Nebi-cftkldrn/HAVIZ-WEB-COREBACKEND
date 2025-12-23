@@ -1,0 +1,146 @@
+@model WeatherUI.Controllers.AdminController.DatabaseStatsViewModel
+
+@{
+    ViewData["Title"] = "Veritabanı İstatistikleri";
+}
+
+<div class="page-stack">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>📊 Veritabanı İstatistikleri</h2>
+        <a asp-action="Index" class="btn btn-outline-light">← Kullanıcılar</a>
+    </div>
+
+    @if (TempData["Err"] is not null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show">
+            @TempData["Err"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <!-- Özet Kartlar -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="wc-card h-100">
+                <div class="wc-city">Toplam Kullanıcı</div>
+                <div class="wc-temp">@Model.TotalUsers</div>
+                <p class="wc-status mb-0">View: vw_users_masked</p>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="wc-card h-100">
+                <div class="wc-city">API Log Kayıtları</div>
+                <div class="wc-temp">@Model.RecentApiLogs.Count</div>
+                <p class="wc-status mb-0">View: vw_api_log_masked</p>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="wc-card h-100">
+                <div class="wc-city">API Kullanım</div>
+                <div class="wc-temp">@Model.ApiUsageDaily.Count gün</div>
+                <p class="wc-status mb-0">View: vw_api_usage_daily</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Son API Logları -->
+    <div class="app-surface mb-4">
+        <h4 class="mb-3">📋 Son API İstekleri</h4>
+        <p class="text-muted mb-3">View: <code>vw_api_log_masked</code> (IP adresleri maskelenmiş)</p>
+
+        @if (Model.RecentApiLogs.Any())
+        {
+            <div class="table-responsive">
+                <table class="table table-dark table-hover table-sm">
+                    <thead>
+                        <tr>
+                            <th>Zaman</th>
+                            <th>Endpoint</th>
+                            <th>Method</th>
+                            <th>Status</th>
+                            <th>Süre (ms)</th>
+                            <th>IP</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var log in Model.RecentApiLogs.Take(20))
+                        {
+                            <tr>
+                                <td class="text-nowrap">@log.request_ts.ToString("dd.MM HH:mm:ss")</td>
+                                <td><small>@log.endpoint</small></td>
+                                <td>
+                                    <span class="badge bg-secondary">@log.method</span>
+                                </td>
+                                <td>
+                                    @{
+                                        var statusClass = log.status_code >= 200 && log.status_code < 300 
+                                            ? "success" 
+                                            : (log.status_code >= 400 ? "danger" : "warning");
+                                    }
+                                    <span class="badge bg-@statusClass">@log.status_code</span>
+                                </td>
+                                <td>@(log.response_ms?.ToString() ?? "-")</td>
+                                <td><small class="text-muted">@log.client_ip_masked</small></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="alert alert-warning">Henüz log kaydı yok</div>
+        }
+    </div>
+
+    <!-- Günlük API Kullanımı -->
+    <div class="app-surface">
+        <h4 class="mb-3">📈 Günlük API Kullanımı (Son 30 Gün)</h4>
+        <p class="text-muted mb-3">View: <code>vw_api_usage_daily</code></p>
+
+        @if (Model.ApiUsageDaily.Any())
+        {
+            var topEndpoints = Model.ApiUsageDaily
+                .GroupBy(x => x.endpoint)
+                .Select(g => new { Endpoint = g.Key, Total = g.Sum(x => x.request_count) })
+                .OrderByDescending(x => x.Total)
+                .Take(10);
+
+            <div class="table-responsive">
+                <table class="table table-dark table-hover">
+                    <thead>
+                        <tr>
+                            <th>Endpoint</th>
+                            <th class="text-end">Toplam İstek</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in topEndpoints)
+                        {
+                            <tr>
+                                <td><code>@item.Endpoint</code></td>
+                                <td class="text-end">
+                                    <span class="badge bg-primary">@item.Total</span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="alert alert-warning">Henüz API kullanımı kaydı yok</div>
+        }
+    </div>
+
+    <div class="mt-4">
+        <p class="text-muted small">
+            <strong>Privacy Notice:</strong> Bu sayfadaki tüm view'lar kişisel verileri maskeler:
+            <ul class="mb-0">
+                <li>Email adresleri: <code>y***@@domain.com</code></li>
+                <li>IP adresleri: <code>192.168.*.*</code></li>
+            </ul>
+        </p>
+    </div>
+</div>

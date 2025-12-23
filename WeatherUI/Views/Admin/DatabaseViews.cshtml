@@ -1,0 +1,118 @@
+@model WeatherUI.Controllers.AdminController.DatabaseViewsViewModel
+
+@{
+    ViewData["Title"] = "Veritabanı View'ları";
+}
+
+<div class="page-stack">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>📊 Veritabanı View'ları</h2>
+        <a asp-action="Index" class="btn btn-outline-light">← Kullanıcılar</a>
+    </div>
+
+    @if (TempData["Err"] is not null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show">
+            @TempData["Err"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <!-- Güncel Hava Durumu (vw_current_weather) -->
+    <div class="app-surface mb-4">
+        <h4 class="mb-3">🌤️ Güncel Hava Durumu</h4>
+        <p class="text-muted mb-3">View: <code>vw_current_weather</code></p>
+
+        @if (Model.CurrentWeather != null)
+        {
+            var w = Model.CurrentWeather;
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <div class="wc-card">
+                        <div class="wc-city">Sıcaklık</div>
+                        <div class="wc-temp">@(w.temperature_c?.ToString("0.0") ?? "-")°C</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="wc-card">
+                        <div class="wc-city">Nem</div>
+                        <div class="wc-temp">@(w.humidity_pct?.ToString() ?? "-")%</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="wc-card">
+                        <div class="wc-city">Rüzgar</div>
+                        <div class="wc-temp">@(w.wind_speed_kmh?.ToString("0.0") ?? "-") km/h</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="wc-card">
+                        <div class="wc-city">Yağış</div>
+                        <div class="wc-temp">@(w.precip_mm?.ToString("0.0") ?? "-") mm</div>
+                    </div>
+                </div>
+            </div>
+            <p class="text-muted small mt-3">
+                Gözlem: @w.observed_at.ToString("dd.MM.yyyy HH:mm")
+            </p>
+        }
+        else
+        {
+            <div class="alert alert-warning">Veri bulunamadı</div>
+        }
+    </div>
+
+    <!-- Son 7 Gün (vw_observations_last_7days) -->
+    <div class="app-surface mb-4">
+        <h4 class="mb-3">📅 Son 7 Günün Gözlemleri</h4>
+        <p class="text-muted mb-3">View: <code>vw_observations_last_7days</code></p>
+
+        <div class="alert alert-info">
+            <strong>Toplam Kayıt:</strong> @Model.Last7DaysCount adet gözlem verisi
+        </div>
+    </div>
+
+    <!-- API Kullanım İstatistikleri (vw_api_usage_daily) -->
+    <div class="app-surface">
+        <h4 class="mb-3">📈 API Kullanım İstatistikleri</h4>
+        <p class="text-muted mb-3">View: <code>vw_api_usage_daily</code> (Son 7 gün)</p>
+
+        @if (Model.ApiUsageStats.Any())
+        {
+            <div class="table-responsive">
+                <table class="table table-dark table-hover">
+                    <thead>
+                        <tr>
+                            <th>Tarih</th>
+                            <th>Endpoint</th>
+                            <th class="text-end">İstek Sayısı</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var stat in Model.ApiUsageStats)
+                        {
+                            <tr>
+                                <td>@stat.usage_date.ToString("dd.MM.yyyy")</td>
+                                <td><code>@stat.endpoint</code></td>
+                                <td class="text-end">
+                                    <span class="badge bg-primary">@stat.request_count</span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="alert alert-warning">Henüz API kullanımı kaydı yok</div>
+        }
+    </div>
+
+    <div class="mt-4">
+        <p class="text-muted small">
+            <strong>Not:</strong> Bu sayfa MySQL veritabanındaki VIEW'ları kullanarak veri gösterir.
+            Toplam <strong>7 VIEW</strong> tanımlıdır (proje gereksinimi: min 5).
+        </p>
+    </div>
+</div>

@@ -16,10 +16,18 @@ public class AppDbContext : DbContext
     public DbSet<api_log> api_log => Set<api_log>();
     public DbSet<jobs> jobs => Set<jobs>();
     public DbSet<job_log> job_log => Set<job_log>();
-    // View'lar için de DbSet tanımlayabiliriz.
-    // EF bunu "tablo" gibi sorgular ama yazma işlemi yapmayacağız.
-    public DbSet<vw_next_3days_forecast_latest> vw_next_3days_forecast_latest
-        => Set<vw_next_3days_forecast_latest>();
+
+    // =======================================================
+    // View'lar (Read-Only)
+    // =======================================================
+    public DbSet<vw_next_3days_forecast_latest> vw_next_3days_forecast_latest => Set<vw_next_3days_forecast_latest>();
+    public DbSet<vw_users_masked> vw_users_masked => Set<vw_users_masked>();
+    public DbSet<vw_api_log_masked> vw_api_log_masked => Set<vw_api_log_masked>();
+    public DbSet<vw_current_weather> vw_current_weather => Set<vw_current_weather>();
+    public DbSet<vw_today_hourly_forecast> vw_today_hourly_forecast => Set<vw_today_hourly_forecast>();
+    public DbSet<vw_next_3days_forecast> vw_next_3days_forecast => Set<vw_next_3days_forecast>();
+    public DbSet<vw_observations_last_7days> vw_observations_last_7days => Set<vw_observations_last_7days>();
+    public DbSet<vw_api_usage_daily> vw_api_usage_daily => Set<vw_api_usage_daily>();
 
     protected override void OnModelCreating(ModelBuilder mb)
     {
@@ -153,20 +161,57 @@ public class AppDbContext : DbContext
             e.HasIndex(x => new { x.job_id, x.started_at }).HasDatabaseName("ix_job_log_job_started");
         });
 
+        // =======================================================
+        // View Tanımlamaları
+        // =======================================================
+
         mb.Entity<vw_next_3days_forecast_latest>(e =>
         {
-            // Bu entity'nin tablo değil VIEW olduğunu söylüyoruz.
             e.ToView("vw_next_3days_forecast_latest");
-
-            // View key’siz olduğu için EF'e "key yok" diyoruz.
             e.HasNoKey();
-
-            // İstersen ekstra: EF bunu migration'a dahil etmeye çalışmasın
-            // (migration kullanmaya başlarsan işine yarar).
-            // e.Metadata.SetIsTableExcludedFromMigrations(true);
         });
 
+        mb.Entity<vw_users_masked>(e =>
+        {
+            e.ToView("vw_users_masked");
+            e.HasNoKey();
+        });
 
+        mb.Entity<vw_api_log_masked>(e =>
+        {
+            e.ToView("vw_api_log_masked");
+            e.HasNoKey();
+        });
+
+        mb.Entity<vw_current_weather>(e =>
+        {
+            e.ToView("vw_current_weather");
+            e.HasNoKey();
+        });
+
+        mb.Entity<vw_today_hourly_forecast>(e =>
+        {
+            e.ToView("vw_today_hourly_forecast");
+            e.HasNoKey();
+        });
+
+        mb.Entity<vw_next_3days_forecast>(e =>
+        {
+            e.ToView("vw_next_3days_forecast");
+            e.HasNoKey();
+        });
+
+        mb.Entity<vw_observations_last_7days>(e =>
+        {
+            e.ToView("vw_observations_last_7days");
+            e.HasNoKey();
+        });
+
+        mb.Entity<vw_api_usage_daily>(e =>
+        {
+            e.ToView("vw_api_usage_daily");
+            e.HasNoKey();
+        });
     }
 }
 

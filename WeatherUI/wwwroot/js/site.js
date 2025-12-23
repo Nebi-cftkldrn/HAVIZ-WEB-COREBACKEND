@@ -3,7 +3,9 @@
    - Navbar active + scroll effect
    - Reveal animations
    - About fun stats hover
-   - Next-3-days Chart.js init (canvas.__chart set edilir)
+   - Home: Next-3-days forecast chart (tempChart)
+   - Home: Last-3-days observations chart (obsChart)
+   - ForecastHistory: Past 3 days forecast chart (pastForecastChart)
    - Cinematic background (aurora + stardust)
    - Magnetic cards + shine + ripples (kartlarda var)
    - Chart üstünde particle/ripple YOK (kullanıcı isteği)
@@ -38,7 +40,6 @@
                 return;
             }
 
-            // /Home/About gibi
             const cleanHref = href.replace(/\/$/, "");
             if (cleanHref && cleanHref !== "/" && path.includes(cleanHref)) {
                 a.classList.add("active");
@@ -120,9 +121,10 @@
         });
     };
 
-    // -----------------------------
-    // 4) Next 3 Days Chart (Chart.js)
-    // -----------------------------
+    // =========================================================
+    // 4) HOME — Next 3 Days Forecast Chart (tempChart)
+    //    - Data: <script id="next3days-data" type="application/json">{...}</script>
+    // =========================================================
     const initNext3DaysChart = () => {
         const canvas = document.getElementById("tempChart");
         const dataEl = document.getElementById("next3days-data");
@@ -161,18 +163,20 @@
             temps.push(p.temperature_c ?? null);
             precs.push(p.precip_mm ?? 0);
 
+            // Gün değişimini yakalamak için anahtar
             const y = dt.getFullYear();
             const m = String(dt.getMonth() + 1).padStart(2, "0");
             const d = String(dt.getDate()).padStart(2, "0");
             dayKeys.push(`${y}-${m}-${d}`);
         }
 
+        // Gün kırılımları (dikey çizgi)
         const dayBreaks = [];
         for (let i = 1; i < dayKeys.length; i++) {
             if (dayKeys[i] !== dayKeys[i - 1]) dayBreaks.push(i);
         }
 
-        // Dikey gün ayraç çizgileri
+        // Dikey gün ayraç çizgileri plugin
         const daySeparatorPlugin = {
             id: "daySeparators",
             afterDraw(chart) {
@@ -201,7 +205,7 @@
         gradient.addColorStop(0, "rgba(99,102,241,.45)");
         gradient.addColorStop(1, "rgba(99,102,241,0)");
 
-        // Eğer aynı sayfada tekrar init olursa eski chart'ı temizle
+        // Sayfada tekrar init olursa eski chart'ı temizle
         if (canvas.__chart) {
             canvas.__chart.destroy();
             canvas.__chart = null;
@@ -277,7 +281,286 @@
             },
         });
 
-        // ★ FX sistemi chart'ı buradan yakalıyor
+        // FX sistemi chart'ı buradan yakalıyor
+        canvas.__chart = chart;
+    };
+
+    // =========================================================
+    // 4B) HOME — Last 3 Days Observations Chart (obsChart)
+    //    - Data: <script id="obs-data" type="application/json">[...]</script>
+    // =========================================================
+    const initLastDaysObsChart = () => {
+        const canvas = document.getElementById("obsChart");
+        const dataEl = document.getElementById("obs-data");
+        if (!canvas || !dataEl) return;
+
+        if (!window.Chart) {
+            console.warn("Chart.js yok. _Layout.cshtml içinde Chart.js site.js'den önce yüklenmeli.");
+            return;
+        }
+
+        let list;
+        try {
+            list = JSON.parse(dataEl.textContent || "[]");
+        } catch (e) {
+            console.error("obs-data JSON parse hatası:", e);
+            return;
+        }
+
+        if (!Array.isArray(list) || list.length === 0) return;
+
+        // observed_at'e göre sırala
+        list.sort((a, b) => new Date(a.observed_at) - new Date(b.observed_at));
+
+        const labels = [];
+        const temps = [];
+        const precs = [];
+        const dayKeys = [];
+
+        for (const o of list) {
+            if (!o?.observed_at) continue;
+
+            const dt = new Date(o.observed_at);
+
+            const dd = String(dt.getDate()).padStart(2, "0");
+            const mm = String(dt.getMonth() + 1).padStart(2, "0");
+            const hh = String(dt.getHours()).padStart(2, "0");
+            labels.push(`${dd}.${mm} ${hh}:00`);
+
+            temps.push(o.temperature_c ?? null);
+            precs.push(o.precip_mm ?? 0);
+
+            const y = dt.getFullYear();
+            const m = String(dt.getMonth() + 1).padStart(2, "0");
+            const d = String(dt.getDate()).padStart(2, "0");
+            dayKeys.push(`${y}-${m}-${d}`);
+        }
+
+        // Gün ayraçları
+        const dayBreaks = [];
+        for (let i = 1; i < dayKeys.length; i++) {
+            if (dayKeys[i] !== dayKeys[i - 1]) dayBreaks.push(i);
+        }
+
+        const daySeparatorPlugin = {
+            id: "obsDaySeparators",
+            afterDraw(chart) {
+                const { ctx, chartArea, scales } = chart;
+                if (!chartArea) return;
+
+                ctx.save();
+                ctx.strokeStyle = "rgba(255,255,255,.10)";
+                ctx.lineWidth = 1;
+
+                for (const idx of dayBreaks) {
+                    const x = scales.x.getPixelForValue(idx);
+                    ctx.beginPath();
+                    ctx.moveTo(x, chartArea.top);
+                    ctx.lineTo(x, chartArea.bottom);
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            },
+        };
+
+        // Eski chart varsa temizle
+        if (canvas.__chart) {
+            canvas.__chart.destroy();
+            canvas.__chart = null;
+        }
+
+        const ctx = canvas.getContext("2d");
+
+        const chart = new Chart(ctx, {
+            data: {
+                labels,
+                datasets: [
+                    {
+                        type: "line",
+                        label: "Sıcaklık (°C)",
+                        data: temps,
+                        tension: 0.35,
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        fill: false,
+                        yAxisID: "y",
+                    },
+                    {
+                        type: "bar",
+                        label: "Yağış (mm)",
+                        data: precs,
+                        borderWidth: 0,
+                        borderRadius: 10,
+                        barThickness: 10,
+                        yAxisID: "y1",
+                    },
+                ],
+            },
+            plugins: [daySeparatorPlugin],
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: { duration: 700, easing: "easeOutQuart" },
+                interaction: { mode: "index", intersect: false },
+                plugins: { legend: { display: false }, tooltip: { padding: 12 } },
+                scales: {
+                    x: {
+                        ticks: { maxTicksLimit: 10, color: "rgba(255,255,255,.78)" },
+                        grid: { color: "rgba(255,255,255,.06)" },
+                    },
+                    y: {
+                        position: "left",
+                        ticks: { color: "rgba(255,255,255,.78)" },
+                        grid: { color: "rgba(255,255,255,.06)" },
+                    },
+                    y1: {
+                        position: "right",
+                        beginAtZero: true,
+                        ticks: { color: "rgba(255,255,255,.65)" },
+                        grid: { drawOnChartArea: false },
+                    },
+                },
+            },
+        });
+
+        canvas.__chart = chart;
+    };
+
+    // =========================================================
+    // 4C) ForecastHistory — Past 3 Days Forecast Chart (pastForecastChart)
+    //    - Data: <script id="past-forecast-data" type="application/json">[...]</script>
+    // =========================================================
+    const initPastForecastChart = () => {
+        const canvas = document.getElementById("pastForecastChart");
+        const dataEl = document.getElementById("past-forecast-data");
+        if (!canvas || !dataEl) return;
+
+        if (!window.Chart) return;
+
+        let list;
+        try {
+            list = JSON.parse(dataEl.textContent || "[]");
+        } catch (e) {
+            console.error("past-forecast-data JSON parse hatası:", e);
+            return;
+        }
+
+        if (!Array.isArray(list) || list.length === 0) return;
+
+        // forecast_for'a göre sırala
+        list.sort((a, b) => new Date(a.forecast_for) - new Date(b.forecast_for));
+
+        const labels = [];
+        const temps = [];
+        const precs = [];
+        const dayKeys = [];
+
+        for (const p of list) {
+            if (!p?.forecast_for) continue;
+
+            const dt = new Date(p.forecast_for);
+
+            const dd = String(dt.getDate()).padStart(2, "0");
+            const mm = String(dt.getMonth() + 1).padStart(2, "0");
+            const hh = String(dt.getHours()).padStart(2, "0");
+            labels.push(`${dd}.${mm} ${hh}:00`);
+
+            temps.push(p.temperature_c ?? null);
+            precs.push(p.precip_mm ?? 0);
+
+            const y = dt.getFullYear();
+            const m = String(dt.getMonth() + 1).padStart(2, "0");
+            const d = String(dt.getDate()).padStart(2, "0");
+            dayKeys.push(`${y}-${m}-${d}`);
+        }
+
+        const dayBreaks = [];
+        for (let i = 1; i < dayKeys.length; i++) {
+            if (dayKeys[i] !== dayKeys[i - 1]) dayBreaks.push(i);
+        }
+
+        const daySeparatorPlugin = {
+            id: "pastDaySeparators",
+            afterDraw(chart) {
+                const { ctx, chartArea, scales } = chart;
+                if (!chartArea) return;
+
+                ctx.save();
+                ctx.strokeStyle = "rgba(255,255,255,.10)";
+                ctx.lineWidth = 1;
+
+                for (const idx of dayBreaks) {
+                    const x = scales.x.getPixelForValue(idx);
+                    ctx.beginPath();
+                    ctx.moveTo(x, chartArea.top);
+                    ctx.lineTo(x, chartArea.bottom);
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            },
+        };
+
+        if (canvas.__chart) {
+            canvas.__chart.destroy();
+            canvas.__chart = null;
+        }
+
+        const ctx = canvas.getContext("2d");
+
+        const chart = new Chart(ctx, {
+            data: {
+                labels,
+                datasets: [
+                    {
+                        type: "line",
+                        label: "Sıcaklık (°C)",
+                        data: temps,
+                        tension: 0.35,
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        fill: false,
+                        yAxisID: "y",
+                    },
+                    {
+                        type: "bar",
+                        label: "Yağış (mm)",
+                        data: precs,
+                        borderWidth: 0,
+                        borderRadius: 10,
+                        barThickness: 10,
+                        yAxisID: "y1",
+                    },
+                ],
+            },
+            plugins: [daySeparatorPlugin],
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: { duration: 800, easing: "easeOutQuart" },
+                interaction: { mode: "index", intersect: false },
+                plugins: { legend: { display: false }, tooltip: { padding: 12 } },
+                scales: {
+                    x: {
+                        ticks: { maxTicksLimit: 10, color: "rgba(255,255,255,.78)" },
+                        grid: { color: "rgba(255,255,255,.06)" },
+                    },
+                    y: {
+                        position: "left",
+                        ticks: { color: "rgba(255,255,255,.78)" },
+                        grid: { color: "rgba(255,255,255,.06)" },
+                    },
+                    y1: {
+                        position: "right",
+                        beginAtZero: true,
+                        ticks: { color: "rgba(255,255,255,.65)" },
+                        grid: { drawOnChartArea: false },
+                    },
+                },
+            },
+        });
+
         canvas.__chart = chart;
     };
 
@@ -350,7 +633,7 @@
             };
         }
 
-        // Ripple API (kartlar için). Chart tarafı KULLANMAYACAK.
+        // Ripple API (kart click/hover efektinde kullanıyoruz)
         function addRipple(screenX, screenY, strength = 1) {
             S.ripples.push({ x: screenX * dpr, y: screenY * dpr, t: 0, s: strength });
             if (S.ripples.length > 18) S.ripples.shift();
@@ -496,12 +779,9 @@
 
         cards.forEach((card) => {
             let raf = 0;
-            let tx = 0,
-                ty = 0;
-            let cx = 0,
-                cy = 0;
-            let rx = 0,
-                ry = 0;
+            let tx = 0, ty = 0;
+            let cx = 0, cy = 0;
+            let rx = 0, ry = 0;
 
             const animate = () => {
                 cx = lerp(cx, tx, 0.18);
@@ -562,37 +842,36 @@
     //    ❌ Grafik üstünde particle / ripple YOK
     // -----------------------------
     function attachChartSpotlight() {
-        const wrap = document.querySelector(".chart-wrap");
-        if (!wrap) return;
+        // Sayfada birden fazla chart-wrap olabilir (Home’da 2 chart gibi).
+        // O yüzden hepsine bağlanıyoruz.
+        const wraps = document.querySelectorAll(".chart-wrap");
+        if (!wraps.length) return;
 
-        wrap.addEventListener(
-            "pointermove",
-            (e) => {
-                const r = wrap.getBoundingClientRect();
-                wrap.style.setProperty("--mx", `${e.clientX - r.left}px`);
-                wrap.style.setProperty("--my", `${e.clientY - r.top}px`);
-                wrap.classList.add("fx-hot");
+        wraps.forEach((wrap) => {
+            wrap.addEventListener(
+                "pointermove",
+                (e) => {
+                    const r = wrap.getBoundingClientRect();
+                    wrap.style.setProperty("--mx", `${e.clientX - r.left}px`);
+                    wrap.style.setProperty("--my", `${e.clientY - r.top}px`);
+                    wrap.classList.add("fx-hot");
+                },
+                { passive: true }
+            );
 
-                // ❌ burada ripple / particle yok
-            },
-            { passive: true }
-        );
-
-        wrap.addEventListener(
-            "pointerleave",
-            () => wrap.classList.remove("fx-hot"),
-            { passive: true }
-        );
-
-        // ❌ click’te de particle yok (isteğe göre açabiliriz)
-        wrap.addEventListener("click", () => { }, { passive: true });
+            wrap.addEventListener(
+                "pointerleave",
+                () => wrap.classList.remove("fx-hot"),
+                { passive: true }
+            );
+        });
     }
 
     // -----------------------------
     // 9) Neon Chart UI: badge + crosshair + glow point
-    //    (Particle yok; sadece canvas çizimi)
+    //    - SADECE Home’daki tempChart için (obsChart / pastForecastChart'e karışmasın)
     // -----------------------------
-    function attachNeonChartUi() {
+    function attachNeonChartUiForTempChart() {
         const canvas = document.getElementById("tempChart");
         if (!canvas) return;
 
@@ -623,9 +902,10 @@
                     { intersect: false },
                     false
                 );
+
                 if (!elements?.length) {
                     badge.style.display = "none";
-                    chart.draw(); // overlay kalmasın
+                    chart.draw();
                     return;
                 }
 
@@ -640,10 +920,8 @@
           <div>Sıcaklık: <b>${tempVal ?? "—"}°C</b></div>
           <div>Yağış: <b>${precVal ?? 0} mm</b></div>`;
 
-                // Önce chart'ı temiz çiz (eski çizgiler birikmesin)
                 chart.draw();
 
-                // Sonra crosshair + glow çiz
                 requestAnimationFrame(() => {
                     const { ctx, chartArea, scales } = chart;
                     if (!chartArea) return;
@@ -687,7 +965,7 @@
                 "pointerleave",
                 () => {
                     badge.style.display = "none";
-                    chart.draw(); // overlay temizle
+                    chart.draw();
                 },
                 { passive: true }
             );
@@ -720,23 +998,29 @@
     // BOOT
     // -----------------------------
     document.addEventListener("DOMContentLoaded", () => {
+        // Navbar + küçük UI davranışları
         markActiveNav();
         navbarScrollEffect();
         revealOnView();
         funStats();
 
-        // Chart init (Home/Index sayfasında varsa)
-        initNext3DaysChart();
+        // ✅ Chart init’leri (sayfada varsa çalışır, yoksa sessizce çıkar)
+        initNext3DaysChart();     // Home
+        initLastDaysObsChart();   // Home
+        initPastForecastChart();  // ForecastHistory
 
-        // Cinematic background + FX
+        // Cinematic background + kart efektleri
         trackPointer();
         const bg = initCinematicBackground();
         addEntranceFx();
         attachMagneticCards(bg);
 
-        // Chart üstünde particle istemiyoruz:
-        attachChartSpotlight();     // sadece spotlight, ripple yok
-        attachNeonChartUi();        // badge + crosshair, particle yok
+        // Chart wrap spotlight (tüm chart-wrap’lerde çalışır)
+        attachChartSpotlight();
+
+        // Neon UI sadece tempChart’a
+        attachNeonChartUiForTempChart();
     });
 })();
+
 

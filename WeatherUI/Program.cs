@@ -2,11 +2,36 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using WeatherUI.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+// Session (TempData mesajï¿½nï¿½ Home'a taï¿½ï¿½yacaï¿½ï¿½z)
+builder.Services.AddDistributedMemoryCache();
+builder.Services.AddSession(opt =>
+{
+    opt.IdleTimeout = TimeSpan.FromMinutes(5);
+    opt.Cookie.HttpOnly = true;
+    opt.Cookie.IsEssential = true;
+});
 builder.Services.AddHttpClient<CoreApiWeatherClient>(client =>
 {
     var baseUrl = builder.Configuration["CoreApi:BaseUrl"];
     client.BaseAddress = new Uri(baseUrl!);
 });
+
+// Yeni client'lar (VeritabanÄ± gereksinimleri iÃ§in)
+builder.Services.AddHttpClient<CoreApiViewsClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["CoreApi:BaseUrl"]!);
+});
+builder.Services.AddHttpClient<CoreApiFunctionsClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["CoreApi:BaseUrl"]!);
+});
+
+builder.Services.AddHttpClient<CoreApiAdminClient>(c =>
+{
+    c.BaseAddress = new Uri(builder.Configuration["CoreApi:BaseUrl"]!);
+})
+.AddHttpMessageHandler<AuthTokenHandler>(); // admin endpoint auth istiyorsa
+
 // =======================================================
 // 1) MVC (Controller + View) servisleri
 // =======================================================
@@ -14,30 +39,30 @@ builder.Services.AddControllersWithViews();
 
 // =======================================================
 // 2) HttpContextAccessor
-//    AuthTokenHandler, cookie içindeki claims'lere eriþmek için
-//    HttpContext'e ihtiyaç duyar. Bu servis onu saðlar.
+//    AuthTokenHandler, cookie iï¿½indeki claims'lere eriï¿½mek iï¿½in
+//    HttpContext'e ihtiyaï¿½ duyar. Bu servis onu saï¿½lar.
 // =======================================================
 builder.Services.AddHttpContextAccessor();
 
 // =======================================================
 // 3) AuthTokenHandler
-//    WebUI -> Core API isteklerinde, cookie içindeki token'ý (claim)
-//    okuyup otomatik Authorization: Bearer <token> header'ý ekler.
+//    WebUI -> Core API isteklerinde, cookie iï¿½indeki token'ï¿½ (claim)
+//    okuyup otomatik Authorization: Bearer <token> header'ï¿½ ekler.
 // =======================================================
 builder.Services.AddTransient<AuthTokenHandler>();
 
 // =======================================================
 // 4) Core API BaseUrl okuma
-//    appsettings.json içinde þu olmalý:
+//    appsettings.json iï¿½inde ï¿½u olmalï¿½:
 //    "CoreApi": { "BaseUrl": "https://localhost:7031" }
 // =======================================================
 var baseUrl = builder.Configuration["CoreApi:BaseUrl"];
 if (string.IsNullOrWhiteSpace(baseUrl))
 {
-    // BaseUrl yoksa uygulama daha baþta net bir hata verip dursun
-    // (sonradan null reference / yanlýþ URL hatasý almamak için)
+    // BaseUrl yoksa uygulama daha baï¿½ta net bir hata verip dursun
+    // (sonradan null reference / yanlï¿½ï¿½ URL hatasï¿½ almamak iï¿½in)
     throw new InvalidOperationException(
-        "CoreApi:BaseUrl bulunamadý. WeatherUI appsettings.json içine ekle: " +
+        "CoreApi:BaseUrl bulunamadï¿½. WeatherUI appsettings.json iï¿½ine ekle: " +
         "\"CoreApi\": { \"BaseUrl\": \"https://localhost:7031\" }"
     );
 }
@@ -45,27 +70,27 @@ if (string.IsNullOrWhiteSpace(baseUrl))
 var coreApiUri = new Uri(baseUrl);
 
 // =======================================================
-// 5) WebUI -> Core API HttpClient kayýtlarý (Typed HttpClient)
+// 5) WebUI -> Core API HttpClient kayï¿½tlarï¿½ (Typed HttpClient)
 //
-//    Typed HttpClient þunu bekler:
+//    Typed HttpClient ï¿½unu bekler:
 //      public CoreApiAuthClient(HttpClient http) { ... }
-//    Aynýsý CoreApiAdminClient için de geçerli.
+//    Aynï¿½sï¿½ CoreApiAdminClient iï¿½in de geï¿½erli.
 // =======================================================
 
-// 5.a) Login/Register için CoreApiAuthClient
+// 5.a) Login/Register iï¿½in CoreApiAuthClient
 builder.Services.AddHttpClient<CoreApiAuthClient>(client =>
 {
-    // Core API'nin kök adresi
+    // Core API'nin kï¿½k adresi
     client.BaseAddress = coreApiUri;
 
-    // Ýsteðe baðlý: timeout
+    // ï¿½steï¿½e baï¿½lï¿½: timeout
     client.Timeout = TimeSpan.FromSeconds(20);
 })
 // Token varsa eklensin; yoksa handler zaten sessizce devam eder
 .AddHttpMessageHandler<AuthTokenHandler>();
 
-// 5.b) Admin iþlemleri / diðer yetkili çaðrýlar için CoreApiAdminClient
-// Eðer AdminClient kullanmýyorsan bu bloðu silebilirsin.
+// 5.b) Admin iï¿½lemleri / diï¿½er yetkili ï¿½aï¿½rï¿½lar iï¿½in CoreApiAdminClient
+// Eï¿½er AdminClient kullanmï¿½yorsan bu bloï¿½u silebilirsin.
 builder.Services.AddHttpClient<CoreApiAdminClient>(client =>
 {
     client.BaseAddress = coreApiUri;
@@ -77,39 +102,39 @@ builder.Services.AddHttpClient<CoreApiAdminClient>(client =>
 // =======================================================
 // 6) Cookie Authentication (WebUI oturumu)
 //
-//    Burada "giriþ yaptým" bilgisini WebUI tarafýnda cookie ile tutuyoruz.
-//    Core API tarafýnda ise JWT ile kimlik doðruluyoruz.
+//    Burada "giriï¿½ yaptï¿½m" bilgisini WebUI tarafï¿½nda cookie ile tutuyoruz.
+//    Core API tarafï¿½nda ise JWT ile kimlik doï¿½ruluyoruz.
 // =======================================================
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
-        // Giriþ gerektiren sayfalara girince otomatik buraya yönlendirir
+        // Giriï¿½ gerektiren sayfalara girince otomatik buraya yï¿½nlendirir
         options.LoginPath = "/Account/Login";
 
         // Logout endpoint'in
         options.LogoutPath = "/Account/Logout";
 
-        // Yetkisiz (örn. admin deðil) eriþimlerde buraya gitsin
+        // Yetkisiz (ï¿½rn. admin deï¿½il) eriï¿½imlerde buraya gitsin
         options.AccessDeniedPath = "/Account/Login";
 
-        // Cookie süresi dolarken kullanýcý aktifse süreyi uzatýr
+        // Cookie sï¿½resi dolarken kullanï¿½cï¿½ aktifse sï¿½reyi uzatï¿½r
         options.SlidingExpiration = true;
 
-        // Cookie yaþam süresi (isteðe baðlý)
+        // Cookie yaï¿½am sï¿½resi (isteï¿½e baï¿½lï¿½)
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
     });
 
 // =======================================================
-// 7) Authorization (Role bazlý kontrol vb.)
+// 7) Authorization (Role bazlï¿½ kontrol vb.)
 //
-//    [Authorize] ve [Authorize(Roles="admin")] attribute'leri için gerekir.
+//    [Authorize] ve [Authorize(Roles="admin")] attribute'leri iï¿½in gerekir.
 // =======================================================
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
 // =======================================================
-// 8) Ortam bazlý hata yönetimi (prod/dev)
+// 8) Ortam bazlï¿½ hata yï¿½netimi (prod/dev)
 // =======================================================
 if (!app.Environment.IsDevelopment())
 {
@@ -124,11 +149,11 @@ app.UseHttpsRedirection();
 app.UseStaticFiles();
 
 app.UseRouting();
-
+app.UseSession();
 // =======================================================
-// 10) Auth middleware sýrasý önemli
+// 10) Auth middleware sï¿½rasï¿½ ï¿½nemli
 //     Authentication => cookie okur, User.Identity'yi doldurur
-//     Authorization  => [Authorize] kurallarýný uygular
+//     Authorization  => [Authorize] kurallarï¿½nï¿½ uygular
 // =======================================================
 app.UseAuthentication();
 app.UseAuthorization();

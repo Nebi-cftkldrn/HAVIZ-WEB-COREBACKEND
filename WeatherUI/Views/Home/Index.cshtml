@@ -1,245 +1,160 @@
-﻿@model WeatherUI.Models.Next3DaysResponseDto
+﻿@model WeatherUI.Models.ViewModels.HomeDashboardVm
 @using System.Text.Json
 @using System.Text.Encodings.Web
 
 @{
+    
+
     ViewData["Title"] = "Ana Sayfa";
 
-    // Türkçe karakterler / özel karakterler bozulmasın diye encoder veriyoruz
-    var json = JsonSerializer.Serialize(Model, new JsonSerializerOptions
+    // Forecast tarafı (VM içinden)
+    var forecast = Model.Next3Days ?? new WeatherUI.Models.Next3DaysResponseDto();
+
+    // Chart.js için JSON payload'lar
+    var jsonForecast = JsonSerializer.Serialize(forecast, new JsonSerializerOptions
+            {
+                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+            });
+
+    var obsList = Model.Last3DaysObservations ?? new List<WeatherUI.Models.Dtos.ObservationDto>();
+
+    var jsonObs = JsonSerializer.Serialize(obsList, new JsonSerializerOptions
             {
                 Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
             });
 }
 
-<div class="app-hero mb-3">
-    <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
-        <div>
-            <h1 class="mb-1">3 Günlük Tahmin</h1>
-            <p class="text-muted mb-0">
-                Son güncellenme:
-                @(Model.generated_at == DateTime.MinValue
-                    ? "Veri yok"
-                    : Model.generated_at.ToString("dd.MM.yyyy HH:mm"))
-            </p>
+
+<div class="row g-3">
+
+
+    <!-- =========================
+         SOL KOLON (Grafikler)
+         ========================= -->
+    <div class="col-12 col-lg-8">
+
+        <!-- ====== HERO ====== -->
+        <div class="app-hero mb-3">
+            <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+                <div>
+                    <h1 class="mb-1">1 Günlük Tahmin</h1>
+                    <p class="text-muted mb-0">
+                        Son güncellenme:
+                        @(forecast.generated_at == DateTime.MinValue
+                            ? "Veri yok"
+                            : forecast.generated_at.ToString("dd.MM.yyyy HH:mm"))
+                    </p>
+                </div>
+
+                <span class="app-badge">
+                    LocationId: @forecast.location_id
+                </span>
+            </div>
         </div>
 
-        <span class="app-badge">
-            LocationId: @Model.location_id
-        </span>
+        <!-- ====== FORECAST ====== -->
+        @if (forecast.days == null || forecast.days.Count == 0)
+        {
+            <div class="app-surface">
+                <h4 class="mb-2">Veri bulunamadı</h4>
+                <p class="text-muted mb-3">
+                    Core API boş döndü. Forecast verisini kontrol et.
+                </p>
+
+                @* Sadece admin görsün *@
+                @if (User?.Identity?.IsAuthenticated == true && User.IsInRole("admin"))
+                {
+                    <form asp-controller="Home" asp-action="PullMlForecast" method="post" class="d-flex gap-2 flex-wrap">
+                        @Html.AntiForgeryToken()
+
+                        <button type="submit" class="btn btn-sm btn-primary">
+                            ML Tahmin Çek
+                        </button>
+
+                        <span class="text-muted small align-self-center">
+                            (Core API: /api/weather/ml/pull)
+                        </span>
+                    </form>
+                }
+
+                @* İstersen sonucu burada gösterebilirsin *@
+                @if (TempData["Ok"] != null)
+                {
+                    <div class="alert alert-success mt-3 mb-0">@TempData["Ok"]</div>
+                }
+                @if (TempData["Err"] != null)
+                {
+                    <div class="alert alert-danger mt-3 mb-0">@TempData["Err"]</div>
+                }
+            </div>
+        }
+
+        else
+        {
+            <div class="app-surface mb-3">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <h4 class="mb-0">1 Günlük Grafik (Tahmin)</h4>
+                    <div class="small text-muted">Hover ile detay • Gün çizgileri ile ayrım</div>
+                </div>
+
+                <div class="chart-wrap">
+                    <canvas id="tempChart" height="140"></canvas>
+                </div>
+
+                <div class="row g-3 mt-2">
+                    @foreach (var d in forecast.days)
+                    {
+                        <div class="col-12 col-md-4">
+                            <div class="wc-card h-100">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div class="wc-city">@d.date.ToString("dd MMM")</div>
+                                    <span class="wc-pill">Min/Max</span>
+                                </div>
+                                <div class="wc-divider"></div>
+                                <div class="d-flex justify-content-between">
+                                    <div class="wc-status">Min: <b>@(d.min_temp_c?.ToString("0.0") ?? "-")°C</b></div>
+                                    <div class="wc-status">Max: <b>@(d.max_temp_c?.ToString("0.0") ?? "-")°C</b></div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                <!-- Chart.js forecast verisi -->
+                <script id="next3days-data" type="application/json">@Html.Raw(jsonForecast)</script>
+            </div>
+        }
+
+        <!-- ====== OBSERVATIONS (SON 3 GÜN) ====== -->
+     
+        <div class="app-surface">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <h4 class="mb-0">Son 3 Gün Gözlemleri (Observations)</h4>
+                <div class="small text-muted">Saatlik veri • Sıcaklık / Yağış</div>
+            </div>
+
+            @if (obsList.Count == 0)
+            {
+                <p class="text-muted mb-0">Observation verisi yok.</p>
+            }
+            else
+            {
+                <div class="chart-wrap">
+                    <canvas id="obsChart" height="140"></canvas>
+                </div>
+
+                <!-- Chart.js observation verisi -->
+                <script id="obs-data" type="application/json">@Html.Raw(jsonObs)</script>
+            }
+        </div>
+
+    </div>
+
+    <!-- =========================
+         SAĞ KOLON (Admin panel)
+         ========================= -->
+    <div class="col-12 col-lg-4">
+        @* Admin ise içerik döndürür; değilse Empty döndürüp boş kalır *@
+        @await Component.InvokeAsync("RecentUsers", new { take = 3 })
     </div>
 </div>
-
-@if (Model.days == null || Model.days.Count == 0)
-{
-    <div class="app-surface">
-        <h4 class="mb-2">Veri bulunamadı</h4>
-        <p class="text-muted mb-0">
-            Core API boş döndü. DB’de verilerin forecast_for alanının “şimdi → 3 gün” aralığında olduğundan emin ol.
-        </p>
-    </div>
-}
-else
-{
-    <div class="app-surface">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-            <h4 class="mb-0">3 Günlük Grafik (Akıcı)</h4>
-            <div class="small text-muted">Hover ile detay • Gün çizgileri ile ayrım</div>
-        </div>
-
-        <div class="chart-wrap">
-            <canvas id="tempChart" height="140"></canvas>
-        </div>
-
-        <div class="row g-3 mt-2">
-            @foreach (var d in Model.days)
-            {
-                <div class="col-12 col-md-4">
-                    <div class="wc-card h-100">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <div class="wc-city">@d.date.ToString("dd MMM")</div>
-                            <span class="wc-pill">Min/Max</span>
-                        </div>
-                        <div class="wc-divider"></div>
-                        <div class="d-flex justify-content-between">
-                            <div class="wc-status">Min: <b>@(d.min_temp_c?.ToString("0.0") ?? "-")°C</b></div>
-                            <div class="wc-status">Max: <b>@(d.max_temp_c?.ToString("0.0") ?? "-")°C</b></div>
-                        </div>
-                    </div>
-                </div>
-            }
-        </div>
-    </div>
-
-    <!-- JS'e data taşıma -->
-    <script id="next3days-data" type="application/json">@Html.Raw(json)</script>
-}
-
-@section Scripts {
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-
-    <script>
-        (() => {
-            const dataEl = document.getElementById("next3days-data");
-            const canvas = document.getElementById("tempChart");
-
-            // Veri yoksa / sayfa bu view değilse çık
-            if (!dataEl || !canvas) return;
-
-            let model;
-            try {
-                model = JSON.parse(dataEl.textContent || "{}");
-            } catch (e) {
-                console.error("next3days-data JSON parse hatası:", e);
-                return;
-            }
-
-            const days = model.days || [];
-            if (!days.length) return;
-
-            // ---- Flatten: days[].points -> tek liste
-            // label: "15 Ara 03:00" (TR)
-            const labels = [];
-            const temps = [];
-            const precs = [];
-
-            // Gün başlangıç indexlerini tutacağız (gün ayraçları için)
-            const dayStartIdx = [];
-            const dayTitles = [];
-
-            for (let di = 0; di < days.length; di++) {
-                const day = days[di];
-                const pts = day.points || [];
-                if (!pts.length) continue;
-
-                dayStartIdx.push(labels.length);
-
-                // gün başlığı (ör: "15 Ara")
-                const dayDate = new Date(day.date);
-                dayTitles.push(dayDate.toLocaleDateString("tr-TR", { day: "2-digit", month: "short" }));
-
-                for (let pi = 0; pi < pts.length; pi++) {
-                    const p = pts[pi];
-
-                    const dt = new Date(p.forecast_for);
-                    const lbl = dt.toLocaleDateString("tr-TR", { day: "2-digit", month: "short" })
-                        + " " +
-                        dt.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
-
-                    labels.push(lbl);
-                    temps.push(p.temperature_c ?? null);
-                    precs.push(p.precip_mm ?? 0);
-                }
-            }
-
-            // Gün ayırıcı + başlık plugin
-            const dayDividerPlugin = {
-                id: "dayDividerPlugin",
-                afterDraw(chart, args, opts) {
-                    const { ctx, chartArea, scales } = chart;
-                    if (!chartArea) return;
-
-                    const x = scales.x;
-                    ctx.save();
-                    ctx.globalCompositeOperation = "lighter";
-
-                    for (let i = 0; i < dayStartIdx.length; i++) {
-                        const idx = dayStartIdx[i];
-                        const px = x.getPixelForValue(idx);
-
-                        // çizgi (çok hafif neon)
-                        ctx.strokeStyle = "rgba(255,255,255,.10)";
-                        ctx.lineWidth = 1;
-                        ctx.beginPath();
-                        ctx.moveTo(px, chartArea.top);
-                        ctx.lineTo(px, chartArea.bottom);
-                        ctx.stroke();
-
-                        // gün etiketi (üstte)
-                        const title = dayTitles[i] || "";
-                        if (title) {
-                            ctx.fillStyle = "rgba(255,255,255,.55)";
-                            ctx.font = "700 12px system-ui, -apple-system, Segoe UI, Roboto, Arial";
-                            ctx.fillText(title, px + 8, chartArea.top + 16);
-                        }
-                    }
-
-                    ctx.restore();
-                }
-            };
-
-            // Chart config
-            const config = {
-                type: "line",
-                data: {
-                    labels,
-                    datasets: [
-                        {
-                            label: "Sıcaklık (°C)",
-                            data: temps,
-                            tension: 0.35,
-                            borderWidth: 2,
-                            pointRadius: 0,
-                            pointHitRadius: 18,
-                            fill: true,
-                            // renkleri burada hard-code etmiyorum; Chart.js default rengi kullansın
-                        },
-                        {
-                            type: "bar",
-                            label: "Yağış (mm)",
-                            data: precs,
-                            borderWidth: 0,
-                            barThickness: 10,
-                            borderRadius: 8
-                        }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    interaction: { mode: "index", intersect: false },
-                    plugins: {
-                        legend: {
-                            labels: { color: "rgba(255,255,255,.75)" }
-                        },
-                        tooltip: {
-                            enabled: true,
-                            backgroundColor: "rgba(15,23,42,.92)",
-                            titleColor: "rgba(255,255,255,.92)",
-                            bodyColor: "rgba(255,255,255,.86)",
-                            borderColor: "rgba(255,255,255,.14)",
-                            borderWidth: 1,
-                            padding: 10
-                        }
-                    },
-                    scales: {
-                        x: {
-                            ticks: {
-                                color: "rgba(255,255,255,.55)",
-                                maxRotation: 0,
-                                autoSkip: true
-                            },
-                            grid: { color: "rgba(255,255,255,.06)" }
-                        },
-                        y: {
-                            ticks: { color: "rgba(255,255,255,.55)" },
-                            grid: { color: "rgba(255,255,255,.06)" }
-                        }
-                    },
-                    animation: {
-                        duration: 900,
-                        easing: "easeOutQuart"
-                    }
-                },
-                plugins: [dayDividerPlugin]
-            };
-
-            // Oluştur
-            const chart = new Chart(canvas, config);
-
-            // ★ CINEMATIC/NEON FX sistemi bunu yakalıyor:
-            canvas.__chart = chart;
-        })();
-    </script>
-}

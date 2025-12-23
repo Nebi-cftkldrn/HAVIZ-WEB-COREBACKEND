@@ -13,7 +13,15 @@
     <div class="alert alert-danger">@TempData["Err"]</div>
 }
 
-<h2 class="mb-3">Admin İşlemleri</h2>
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="mb-0">Admin İşlemleri</h2>
+    
+    <div class="btn-group">
+        <a asp-action="DatabaseViews" class="btn btn-outline-primary">📊 View'lar</a>
+        <a asp-action="DatabaseFunctions" class="btn btn-outline-success">⚡ Functions</a>
+        <a asp-action="DatabaseStats" class="btn btn-outline-info">📈 İstatistikler</a>
+    </div>
+</div>
 
 <div class="app-surface">
     <div class="table-responsive">

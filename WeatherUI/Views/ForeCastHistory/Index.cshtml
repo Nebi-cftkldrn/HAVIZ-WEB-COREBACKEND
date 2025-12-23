@@ -1,18 +1,44 @@
-﻿@{
+﻿@model List<WeatherUI.Models.ForecastHistoryPointDto>
+@using System.Text.Json
+@using System.Text.Encodings.Web
+
+@{
     ViewData["Title"] = "Geçmiş Tahminler";
+
+    // Chart.js’e JSON taşıyacağız
+    var json = JsonSerializer.Serialize(Model ?? new List<WeatherUI.Models.ForecastHistoryPointDto>(),
+        new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
 }
 
 <div class="app-hero mb-3">
-    <div class="app-hero-inner">
+    <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
         <div>
-            <h1 class="mb-1">Geçmiş Tahminler</h1>
-            <div class="text-muted">Bu ekran şimdilik boş. İleride geçmiş veriler burada listelenecek.</div>
+            <h1 class="mb-1">Geçmiş 3 Gün Tahmin Grafiği</h1>
+            <p class="text-muted mb-0">
+                Bugünden önceki 3 takvim gününün (saatlik) tahminleri.
+            </p>
         </div>
-        <span class="app-badge">Yakında</span>
+        <span class="app-badge">@((Model?.Count ?? 0)) nokta</span>
     </div>
 </div>
 
-<div class="wc-surface">
-    <h3 class="wc-title mb-1">İçerik</h3>
-    <div class="wc-subtitle">Şimdilik içerik yok.</div>
+<div class="app-surface">
+    @if (Model == null || Model.Count == 0)
+    {
+        <p class="text-muted mb-0">Veri yok. Core API endpoint boş dönüyor olabilir.</p>
+    }
+    else
+    {
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <h4 class="mb-0">Sıcaklık / Yağış</h4>
+            <div class="small text-muted">Hover ile detay • Gün çizgileri ile ayrım</div>
+        </div>
+
+        <div class="chart-wrap">
+            <canvas id="pastForecastChart" height="140"></canvas>
+        </div>
+
+        <!-- ✅ site.js buradan okuyacak -->
+        <script id="past-forecast-data" type="application/json">@Html.Raw(json)</script>
+    }
 </div>

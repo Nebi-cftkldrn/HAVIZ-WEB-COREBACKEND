@@ -116,4 +116,28 @@ public class AdminUsersController : ControllerBase
             user_id = id
         });
     }
+    [HttpGet("recent")]
+    public async Task<IActionResult> GetRecentUsers([FromQuery] int take = 3, CancellationToken ct = default)
+    {
+        // ✅ Güvenlik: 1..20 arası
+        take = Math.Clamp(take, 1, 20);
+
+        // ✅ Son kayıt olan kullanıcılar (created_at DESC)
+        var list = await _db.users
+            .AsNoTracking()
+            .OrderByDescending(x => x.created_at)
+            .Take(take)
+            .Select(x => new
+            {
+                x.user_id,
+                x.full_name,
+                x.email,
+                x.created_at,
+                role_name = x.role.role_name
+            })
+            .ToListAsync(ct);
+
+        return Ok(list);
+    }
+
 }

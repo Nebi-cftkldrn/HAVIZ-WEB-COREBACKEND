@@ -88,32 +88,54 @@ public class WeatherController : ControllerBase
     {
         var locId = DefaultLocationId;
 
-        // 1) View'dan ilgili şehrin 3 günlük tahmin satırlarını alıyoruz.
-        // View zaten:
-        // - "latest batch" (MAX generated_at) seçiyor
-        // - NOW() -> NOW()+3 day aralığını filtreliyor
-        var rows = await _db.vw_next_3days_forecast_latest
-            .AsNoTracking()
-            .Where(x => x.location_id == locId)
-            .OrderBy(x => x.forecast_for)
-            .ToListAsync(ct);
+        // ✅ İstanbul saatine göre "bugün 00:00" başlangıcı alıyoruz.
+        // Böylece saat 15:00 olsa bile bugünün 00:00..23:00 aralığı grafikte kalır.
+        var todayStart = GetTodayIstanbulUnspecified();          // 2025-12-22 00:00:00
+        var rangeEnd = todayStart.AddDays(3);                  // 3 takvim günü: [today, today+3)
 
-        // 2) Veri yoksa boş response dönelim (client crash olmasın)
+        // 1) Bu 3 günlük penceredeki tüm forecast satırları
+        var baseQuery = _db.weather_forecasts
+            .AsNoTracking()
+            .Where(x => x.location_id == locId &&
+                        x.forecast_for >= todayStart &&
+                        x.forecast_for < rangeEnd);
+
+        // 2) Her forecast_for için en güncel generated_at'i bul
+        // (Batch mantığı bozulsa bile her saat için en güncel kaydı seçer)
+        var latestPerTime = baseQuery
+            .GroupBy(x => x.forecast_for)
+            .Select(g => new
+            {
+                forecast_for = g.Key,
+                generated_at = g.Max(r => r.generated_at)
+            });
+
+        // 3) baseQuery ile latestPerTime'ı joinleyip "her saat için latest satır"ı al
+        var rows = await (
+            from f in baseQuery
+            join lg in latestPerTime
+                on new { f.forecast_for, f.generated_at }
+                equals new { lg.forecast_for, lg.generated_at }
+            orderby f.forecast_for
+            select f
+        ).ToListAsync(ct);
+
+        // 4) Veri yoksa boş dön
         if (rows.Count == 0)
         {
             return Ok(new Next3DaysResponseDto
             {
                 location_id = locId,
-                generated_at = DateTime.MinValue, // "veri yok" işareti
+                generated_at = DateTime.MinValue,
                 days = new List<DayForecastDto>()
             });
         }
 
-        // 3) View "latest" olduğu için normalde tek generated_at olmalı.
-        // Yine de response'a set etmek için ilk satırın generated_at değerini alıyoruz.
-        var gen = rows[0].generated_at;
+        // 5) Response'ta göstereceğimiz generated_at:
+        // Bu penceredeki satırlar arasında en güncelü
+        var gen = rows.Max(x => x.generated_at);
 
-        // 4) View satırlarını "nokta DTO"ya çeviriyoruz (UI/Graph için ideal)
+        // 6) Noktalara çevir
         var points = rows.Select(x => new ForecastPointDto
         {
             forecast_for = x.forecast_for,
@@ -124,29 +146,28 @@ public class WeatherController : ControllerBase
             precip_mm = x.precip_mm
         }).ToList();
 
-        // 5) Noktaları gün bazında gruplayıp (forecast_for.Date),
-        // her gün için min/max sıcaklık hesaplıyoruz.
+        // 7) Gün gün grupla (takvim günü), min/max çıkar
+        // Not: burada özellikle bugün + yarın + sonraki gün => maksimum 3 gün alıyoruz
         var days = points
             .GroupBy(p => p.forecast_for.Date)
             .OrderBy(g => g.Key)
+            .Take(3)
             .Select(g =>
             {
-                // temperature_c null olabilir; min/max hesabında null'ları dışarı alıyoruz.
                 var temps = g.Where(x => x.temperature_c.HasValue)
                              .Select(x => x.temperature_c!.Value)
                              .ToList();
 
                 return new DayForecastDto
                 {
-                    date = g.Key, // gün (00:00)
+                    date = g.Key,
                     min_temp_c = temps.Count > 0 ? temps.Min() : null,
                     max_temp_c = temps.Count > 0 ? temps.Max() : null,
-                    points = g.ToList()
+                    points = g.OrderBy(p => p.forecast_for).ToList()
                 };
             })
             .ToList();
 
-        // 6) Final response DTO
         return Ok(new Next3DaysResponseDto
         {
             location_id = locId,
@@ -154,4 +175,29 @@ public class WeatherController : ControllerBase
             days = days
         });
     }
+
+    // ✅ İstanbul saatine göre "bugün 00:00" üretir.
+    // DB’de forecast_for büyük ihtimalle offset’siz saklandığı için Unspecified döndürüyoruz.
+    private static DateTime GetTodayIstanbulUnspecified()
+    {
+        TimeZoneInfo tz;
+        try
+        {
+            // Linux/macOS
+            tz = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
+        }
+        catch
+        {
+            // Windows
+            tz = TimeZoneInfo.FindSystemTimeZoneById("Turkey Standard Time");
+        }
+
+        var nowTr = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
+
+        // Bugünün 00:00'ı (İstanbul)
+        var todayTr = new DateTime(nowTr.Year, nowTr.Month, nowTr.Day, 0, 0, 0);
+
+        return DateTime.SpecifyKind(todayTr, DateTimeKind.Unspecified);
+    }
+
 }

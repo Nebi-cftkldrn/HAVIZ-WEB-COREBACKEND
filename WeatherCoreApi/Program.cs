@@ -5,21 +5,40 @@ using Microsoft.OpenApi.Models;
 using Pomelo.EntityFrameworkCore.MySql.Infrastructure;
 using System.Text;
 using WeatherCoreApi.Data;
+using WeatherCoreApi.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // =======================================================
-// 1) MVC / API Controller desteði
+// 1) MVC / API Controller desteï¿½i
 // =======================================================
 builder.Services.AddControllers();
+
+// Mevcut servisler
 builder.Services.AddScoped<WeatherCoreApi.Services.WeatherIngestService>();
+builder.Services.AddScoped<WeatherQueryService>();
+builder.Services.AddScoped<ForecastQueryService>();
+builder.Services.AddScoped<MlForecastIngestService>();
+
+// Yeni servisler (Proje gereksinimleri iÃ§in)
+builder.Services.AddScoped<ApiLogService>();
+
+builder.Services.AddScoped<UserDefinedFunctionService>();
+
+builder.Services.AddHttpClient("ml", (sp, http) =>
+{
+    var cfg = sp.GetRequiredService<IConfiguration>();
+    http.BaseAddress = new Uri(cfg["MlForecast:BaseUrl"]!);
+    http.Timeout = TimeSpan.FromSeconds(20);
+});
+
 
 // =======================================================
-// 2) Swagger (API dokümantasyonu)
+// 2) Swagger (API dokï¿½mantasyonu)
 // =======================================================
 builder.Services.AddEndpointsApiExplorer();
 
-// Swagger'a JWT (Bearer) yetkilendirme ekraný eklemek için
+// Swagger'a JWT (Bearer) yetkilendirme ekranï¿½ eklemek iï¿½in
 builder.Services.AddSwaggerGen(c =>
 {
     c.SwaggerDoc("v1", new OpenApiInfo
@@ -28,7 +47,7 @@ builder.Services.AddSwaggerGen(c =>
         Version = "v1"
     });
 
-    // Swagger UI'da "Authorize" butonuna JWT token yapýþtýrabilmek için
+    // Swagger UI'da "Authorize" butonuna JWT token yapï¿½ï¿½tï¿½rabilmek iï¿½in
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Name = "Authorization",
@@ -36,7 +55,7 @@ builder.Services.AddSwaggerGen(c =>
         Scheme = "Bearer",
         BearerFormat = "JWT",
         In = ParameterLocation.Header,
-        Description = "Bearer {token} þeklinde gir. Örn: Bearer eyJhbGciOiJIUzI1NiIs..."
+        Description = "Bearer {token} ï¿½eklinde gir. ï¿½rn: Bearer eyJhbGciOiJIUzI1NiIs..."
     });
 
     c.AddSecurityRequirement(new OpenApiSecurityRequirement
@@ -56,43 +75,43 @@ builder.Services.AddSwaggerGen(c =>
 });
 
 // =======================================================
-// 3) Database baðlantýsý (EF Core + MySQL)
+// 3) Database baï¿½lantï¿½sï¿½ (EF Core + MySQL)
 // =======================================================
 var cs = builder.Configuration.GetConnectionString("DefaultConnection");
 if (string.IsNullOrWhiteSpace(cs))
-    throw new InvalidOperationException("DefaultConnection bulunamadý. appsettings(.Development).json içini kontrol et.");
+    throw new InvalidOperationException("DefaultConnection bulunamadï¿½. appsettings(.Development).json iï¿½ini kontrol et.");
 
-// Pomelo MySQL provider ile EF Core baðlantýsý
+// Pomelo MySQL provider ile EF Core baï¿½lantï¿½sï¿½
 builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.UseMySql(cs, new MySqlServerVersion(new Version(8, 0, 0))));
 
 // =======================================================
-// 4) JWT Authentication (Core API'yi korumak için)
-//    WebUI login olur -> Core API token üretir -> Admin endpointlerine token ile gidilir
+// 4) JWT Authentication (Core API'yi korumak iï¿½in)
+//    WebUI login olur -> Core API token ï¿½retir -> Admin endpointlerine token ile gidilir
 // =======================================================
 
-// appsettings.json içinde þu alanlar olmalý:
+// appsettings.json iï¿½inde ï¿½u alanlar olmalï¿½:
 // "Jwt": { "Issuer": "...", "Audience": "...", "Key": "..." }
 var jwtKey = builder.Configuration["Jwt:Key"];
 var issuer = builder.Configuration["Jwt:Issuer"];
 var audience = builder.Configuration["Jwt:Audience"];
 
-// Eksik config varsa uygulama daha baþtan net hata versin
+// Eksik config varsa uygulama daha baï¿½tan net hata versin
 if (string.IsNullOrWhiteSpace(jwtKey) ||
     string.IsNullOrWhiteSpace(issuer) ||
     string.IsNullOrWhiteSpace(audience))
 {
-    throw new InvalidOperationException("JWT ayarlarý eksik. appsettings.json içine Jwt:Key, Jwt:Issuer, Jwt:Audience ekle.");
+    throw new InvalidOperationException("JWT ayarlarï¿½ eksik. appsettings.json iï¿½ine Jwt:Key, Jwt:Issuer, Jwt:Audience ekle.");
 }
 
-// Authentication þemasýný net tanýmlýyoruz.
-// Bu sayede [Authorize] çalýþtýðýnda sistem hangi þemayla doðrulayacaðýný bilir.
+// Authentication ï¿½emasï¿½nï¿½ net tanï¿½mlï¿½yoruz.
+// Bu sayede [Authorize] ï¿½alï¿½ï¿½tï¿½ï¿½ï¿½nda sistem hangi ï¿½emayla doï¿½rulayacaï¿½ï¿½nï¿½ bilir.
 builder.Services.AddAuthentication(options =>
 {
-    // Token doðrulamasý için varsayýlan þema: JwtBearer
+    // Token doï¿½rulamasï¿½ iï¿½in varsayï¿½lan ï¿½ema: JwtBearer
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
 
-    // Yetkisiz eriþimde challenge (401) için varsayýlan þema: JwtBearer
+    // Yetkisiz eriï¿½imde challenge (401) iï¿½in varsayï¿½lan ï¿½ema: JwtBearer
     options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
 })
 .AddJwtBearer(options =>
@@ -108,11 +127,11 @@ builder.Services.AddAuthentication(options =>
         ValidAudience = audience,
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
 
-        // Ýstersen geçici olarak 0 yap (saat farký varsa anlarýz)
+        // ï¿½stersen geï¿½ici olarak 0 yap (saat farkï¿½ varsa anlarï¿½z)
         ClockSkew = TimeSpan.Zero
     };
 
-    //  Hatanýn nedenini logla (issuer mi, audience mý, signature mý)
+    //  Hatanï¿½n nedenini logla (issuer mi, audience mï¿½, signature mï¿½)
     options.Events = new Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerEvents
     {
         OnAuthenticationFailed = ctx =>
@@ -125,7 +144,7 @@ builder.Services.AddAuthentication(options =>
 });
 
 
-// Authorization (Roles gibi kontroller için)
+// Authorization (Roles gibi kontroller iï¿½in)
 builder.Services.AddAuthorization();
 
 // =======================================================
@@ -134,7 +153,7 @@ builder.Services.AddAuthorization();
 var app = builder.Build();
 
 // =======================================================
-// 6) Middleware pipeline (sýra önemli)
+// 6) Middleware pipeline (sï¿½ra ï¿½nemli)
 // =======================================================
 
 app.UseSwagger();
@@ -142,8 +161,8 @@ app.UseSwaggerUI();
 
 app.UseHttpsRedirection();
 
-// Authentication / Authorization sýrasý kritik!
-// [Authorize] attribute'u bu middleware'lere ihtiyaç duyar.
+// Authentication / Authorization sï¿½rasï¿½ kritik!
+// [Authorize] attribute'u bu middleware'lere ihtiyaï¿½ duyar.
 app.UseAuthentication();
 app.UseAuthorization();
 
